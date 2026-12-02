@@ -116,4 +116,4 @@ Three keys collided with whole AstroNvim groups, so they moved:
 
 ## License
 
-MIT
+BSD 3-Clause — see [LICENSE](LICENSE).
