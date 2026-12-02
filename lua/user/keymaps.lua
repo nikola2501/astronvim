@@ -94,3 +94,13 @@ map("n", "<leader>a", function() harpoon():list():add() end, { desc = "Harpoon a
 map("n", "<leader>h", function() harpoon().ui:toggle_quick_menu(harpoon():list()) end, { desc = "Harpoon menu" })
 map("n", "<leader>1", function() harpoon():list():select(1) end, { desc = "Harpoon jump to 1" })
 map("n", "<leader>2", function() harpoon():list():select(2) end, { desc = "Harpoon jump to 2" })
+
+-- man za reč pod kursorom: g2 sistemski pozivi (open, read), g3 libc
+-- (fopen, printf). K ostaje LSP hover.
+for _, sec in ipairs { 2, 3 } do
+  map("n", "g" .. sec, function()
+    local word = vim.fn.expand "<cword>"
+    local ok, err = pcall(vim.cmd, ("Man %d %s"):format(sec, word))
+    if not ok then vim.notify(("nema man %d %s"):format(sec, word), vim.log.levels.WARN) end
+  end, { desc = "man " .. sec .. " za reč pod kursorom" })
+end
