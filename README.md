@@ -2,7 +2,7 @@
 
 My [AstroNvim](https://github.com/AstroNvim/AstroNvim) v7 config, with the
 tools from my earlier `vim.pack` config ([minvim](https://github.com/nikola2501/minvim))
-carried over: the **matrix** colorscheme, fzf-lua, hop, harpoon, nnn, undotree,
+carried over: the **matrix** colorscheme, fzf-lua, hop, harpoon, undotree,
 the async `:Make` build, git review/archaeology commands and surround.
 
 Needs Neovim **0.12+**, `git`, `tree-sitter` CLI, `ripgrep`, `fzf`, a Nerd Font.
@@ -21,7 +21,7 @@ nvim                                           # plugins and Mason tools install
 | `lua/plugins/astrocore.lua` | options, Astro mappings switched off |
 | `lua/plugins/astrolsp.lua` | format on save, extra servers (`ols`, `rust_analyzer`), LSP keys via fzf-lua |
 | `lua/plugins/astroui.lua` | colorscheme: `matrix` |
-| `lua/plugins/user.lua` | fzf-lua, hop, harpoon, undotree, nnn, kanagawa; blink and gitsigns tweaks |
+| `lua/plugins/user.lua` | fzf-lua, hop, harpoon, undotree, kanagawa; blink and gitsigns tweaks |
 | `lua/plugins/treesitter.lua` | parsers: go, c, cpp, odin, rust, zig, lua, vim, markdown |
 | `lua/user/*.lua` | my keymaps and commands, loaded last from `lua/polish.lua` |
 | `colors/matrix.lua`, `lua/matrix/palette.lua` | port of my Sublime theme "Cyanide - Matrix" |
@@ -43,19 +43,20 @@ LSP, `<leader>u…` toggles); mine win where both exist.
 |---|---|
 | `s` | hop to word |
 | `Ctrl+p` / `Ctrl+f` | find files / live grep (fzf-lua, fullscreen; `F4` preview) |
-| `Ctrl+e` | nnn at the current file |
+| `Ctrl+e` | neo-tree at the current file (again closes it); `r` `m` `d` in the tree rename / move / delete and tell the LSP |
 | `Ctrl+g` | LazyGit |
 | `Ctrl+s` / `Ctrl+q` | save / close buffer |
 | `Tab` / `Shift+Tab`, `Ctrl+1..4` | next / previous buffer, go to buffer N |
 | `Ctrl+arrows` | move between windows |
 | `gd` `gr` `gi` `K` | definition, references, implementations (fzf-lua), hover |
-| `<leader>e` | diagnostic float |
+| `<leader>e` / `<leader>o` | neo-tree: toggle / focus (Astro) |
+| `gl` | diagnostic float (Astro) |
 | `<leader>dd` / `<leader>dw` | diagnostics: file / workspace |
 | `<leader>ss` / `<leader>sw` | symbols: file / workspace |
 | `<leader>fp` | open a project from `~/repos/me` |
 | `<leader>a` `<leader>h` `<leader>1` `<leader>2` | harpoon: add, menu, jump |
 | `<leader>U` | undotree |
-| `<leader>cp` | copy relative path |
+| `<leader>fy` | copy relative path |
 | `<leader>?` | search keymaps |
 
 ### Build
@@ -82,6 +83,9 @@ commits never show up. Pin the base with `vim.g.git_base`.
 | `<leader>gh` | changed hunks vs base |
 | `<leader>gH` | `:Gchanged` — changed lines vs `HEAD` |
 | `<leader>gv` | `:Gvdiff` — this file beside its base version |
+| `<CR>` in those lists | diff in a dedicated **review tab** (base left, real file right, quickfix below). Same file: jumps to that hunk, the diff stays. A new file diffs against empty |
+| `<leader>go` | review tab → the real file in the work tab, same line (free for LSP `gd`/`gr`); again → back to the diff where you left it |
+| `<leader>gx` | close the review tab |
 | `<leader>gk` / `<leader>P` | `:Gpick` — commit that introduced a text / the word under the cursor |
 | `<leader>c` | `:Glog` — commits touching this file |
 | `<leader>A` | `:Gblame` — one-line blame |

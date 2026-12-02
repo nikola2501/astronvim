@@ -24,11 +24,18 @@ for i = 1, 4 do
   map("n", "<C-" .. i .. ">", function() buf().nav_to(i) end, { desc = "Go to buffer " .. i })
 end
 
+-- neo-tree umesto nnn-a: otvori ga na trenutnom fajlu, isti taster zatvara.
+-- <leader>e je opet Astrov Toggle Explorer, <leader>o fokus. Rename / move /
+-- delete su u stablu (r / m / d) i javljaju se LSP-u (astrolsp file_operations).
+-- ":Neotree toggle reveal" ne zatvara (reveal pobedi toggle), pa ručno
 map("n", "<C-e>", function()
-  local file = vim.fn.expand "%:p"
-  vim.cmd("NnnPicker " .. (file ~= "" and vim.fn.fnameescape(file) or "."))
-end, { desc = "Open nnn file manager" })
-map("n", "<leader>cp", function()
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == "neo-tree" then return vim.cmd "Neotree close" end
+  end
+  vim.cmd "Neotree reveal"
+end, { desc = "Explorer at current file" })
+-- <leader>cp je bio prefiks-sudar sa <leader>c (Glog): Glog je čekao timeout
+map("n", "<leader>fy", function()
   local rel = vim.fn.expand "%:."
   vim.fn.setreg("+", rel)
   vim.notify("Copied: " .. rel)
@@ -79,7 +86,7 @@ map("n", "<leader>gp", "<cmd>Gitsigns preview_hunk<cr>", { desc = "Preview hunk"
 map("n", "<leader>gd", "<cmd>Gitsigns diffthis<cr>", { desc = "Diff vs index" })
 map("n", "<leader>gD", "<cmd>Gitsigns diffthis ~<cr>", { desc = "Diff vs last commit" })
 
-map("n", "<leader>e", vim.diagnostic.open_float, { desc = "Show diagnostic" })
+-- diagnostic float: Astrov gl / <leader>ld (<leader>e je vraćen neo-tree-u)
 
 -- Harpoon
 local harpoon = function() return require "harpoon" end

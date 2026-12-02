@@ -1,7 +1,8 @@
 -- Pluginovi iz mog starog vim.pack configa (MY_nvim) koje Astro nema, i
 -- moja podešavanja za one koje ima (blink, gitsigns). LazyGit ide kroz
 -- Astrov snacks.lazygit, autopairs kroz nvim-autopairs, bufferline kroz
--- Astrov heirline tabline — ti pluginovi se ne dupliraju.
+-- Astrov heirline tabline, file explorer kroz Astrov neo-tree (umesto nnn-a)
+-- — ti pluginovi se ne dupliraju.
 
 ---@type LazySpec
 return {
@@ -51,14 +52,6 @@ return {
     dependencies = { "nvim-lua/plenary.nvim" },
     lazy = true,
     opts = {},
-  },
-
-  {
-    -- nnn.setup() pravi fifo kroz os.execute("mkfifo") (~30 ms), pa se
-    -- učitava tek na prvi :NnnPicker
-    "luukvbaal/nnn.nvim",
-    cmd = { "NnnPicker", "NnnExplorer" },
-    opts = { picker = { style = { border = "single" } } },
   },
 
   -- fallback tema: :colorscheme kanagawa

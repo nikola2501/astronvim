@@ -56,17 +56,64 @@ local function git_merge_base(root, arg)
   return base, vim.trim(r.stdout)
 end
 
+-- PR review živi u SVOM tabu: levo bazna verzija, desno pravi fajl (isti
+-- bafer kao svuda, pa izmene odmah stižu u diff), dole quickfix. LSP skokovi
+-- (gd, gr...) idu u RADNI tab, pa ne mogu da razbiju diff raspored —
+-- <leader>go šeta između ta dva taba i pamti gde si stao.
+local review = { tab = nil, work = nil }
+
+local function tab_ok(t) return t and vim.api.nvim_tabpage_is_valid(t) end
+
+local function review_wins()
+  local base_win, file_win, qf_win
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(review.tab)) do
+    local b = vim.api.nvim_win_get_buf(w)
+    if vim.b[b].gdiff_base then base_win = w
+    elseif vim.bo[b].buftype == "quickfix" then qf_win = w
+    elseif vim.bo[b].buftype == "" then file_win = file_win or w end
+  end
+  return base_win, file_win, qf_win
+end
+
 local function diff_vs_base(file, line, base_ref, root)
+  local full = root .. "/" .. file
+  local key = full .. "@" .. base_ref
+
+  if not tab_ok(review.tab) then
+    review.work = vim.api.nvim_get_current_tabpage()
+    vim.cmd("tabnew")
+    review.tab = vim.api.nvim_get_current_tabpage()
+  else
+    vim.api.nvim_set_current_tabpage(review.tab)
+  end
+
+  local base_win, file_win, qf_win = review_wins()
+  -- isti fajl, ista baza: diff ostaje, samo skok na hunk
+  if base_win and file_win and vim.b[vim.api.nvim_win_get_buf(base_win)].gdiff_base == key then
+    vim.api.nvim_set_current_win(file_win)
+    vim.api.nvim_win_set_cursor(file_win, { math.min(line, vim.api.nvim_buf_line_count(0)), 0 })
+    vim.cmd("normal! zz")
+    return
+  end
+
+  -- drugi fajl: stara bazna strana se gasi, fajl prozor se reciklira
+  if base_win then vim.api.nvim_win_close(base_win, true) end
+  if file_win then vim.api.nvim_set_current_win(file_win)
+  elseif qf_win then vim.api.nvim_set_current_win(qf_win); vim.cmd("aboveleft new") end
+  vim.cmd("diffoff!")
   -- file je relativan na root (tako ga git show traži); edit mora na punu
   -- putanju da bi radio i kad cwd nije git root
-  vim.cmd("edit +" .. line .. " " .. vim.fn.fnameescape(root .. "/" .. file))
+  vim.cmd("edit +" .. line .. " " .. vim.fn.fnameescape(full))
   local ft = vim.bo.filetype
+  -- nov fajl nema baznu verziju: diff protiv praznog, ceo fajl je dodat
   local result = vim.system({ "git", "show", base_ref .. ":" .. file }, { cwd = root }):wait()
   local content = result.code == 0 and result.stdout or ""
   vim.cmd("leftabove vnew")
   vim.bo.buftype = "nofile"
   vim.bo.bufhidden = "wipe"
   vim.bo.swapfile = false
+  vim.b.gdiff_base = key
+  vim.api.nvim_buf_set_name(0, "base://" .. base_ref:sub(1, 12) .. "/" .. file)
   vim.bo.filetype = ft
   if content ~= "" then
     local lines = vim.split(content, "\n")
@@ -77,6 +124,51 @@ local function diff_vs_base(file, line, base_ref, root)
   vim.cmd("diffthis")
   vim.cmd("wincmd p")
   vim.cmd("diffthis")
+  vim.cmd("normal! zz")
+  if not qf_win then
+    vim.cmd("botright copen")
+    vim.cmd("wincmd p")
+  end
+end
+
+-- <leader>go: iz review taba u pravi fajl (radni tab, ista linija i kolona,
+-- bez diffa — slobodan za LSP), a iz radnog taba nazad u review, tačno gde
+-- si bio. Edit u radnom tabu je isti bafer, pa ga diff odmah vidi.
+local function review_toggle()
+  if not tab_ok(review.tab) then
+    return vim.notify("no review open — :Greview / :Gchanged, then <CR>", vim.log.levels.WARN)
+  end
+  local cur = vim.api.nvim_get_current_tabpage()
+  if cur ~= review.tab then
+    review.work = cur
+    vim.api.nvim_set_current_tabpage(review.tab)
+    return
+  end
+  local _, file_win = review_wins()
+  if not file_win then return end
+  -- iz bazne strane: cursorbind drži desnu stranu na odgovarajućoj liniji
+  local pos = vim.api.nvim_win_get_cursor(file_win)
+  local buf = vim.api.nvim_win_get_buf(file_win)
+  if not tab_ok(review.work) or review.work == review.tab then
+    vim.cmd("tabnew")
+    review.work = vim.api.nvim_get_current_tabpage()
+  else
+    vim.api.nvim_set_current_tabpage(review.work)
+  end
+  if vim.bo.buftype ~= "" then vim.cmd("wincmd p") end
+  vim.api.nvim_win_set_buf(0, buf)
+  vim.api.nvim_win_set_cursor(0, pos)
+  vim.cmd("normal! zz")
+end
+
+local function review_close()
+  if not tab_ok(review.tab) then return end
+  if #vim.api.nvim_list_tabpages() == 1 then
+    vim.cmd("tabnew")
+  end
+  vim.cmd(vim.api.nvim_tabpage_get_number(review.tab) .. "tabclose")
+  review.tab = nil
+  if tab_ok(review.work) then vim.api.nvim_set_current_tabpage(review.work) end
 end
 
 -- PR review ide kroz quickfix (mape su dole, posle definicija): lista pamti
@@ -172,9 +264,9 @@ local function gchanged(arg)
     if it.text == "" then it.text = it.ctx end
     it.ctx = nil
   end
-  -- sa bazom je ovo PR review pa <CR> otvara diff; vs HEAD ostaje čist skok
+  -- <CR> otvara diff i ovde: vs HEAD pored HEAD verzije, sa bazom pored baze
   vim.fn.setqflist({}, " ", { items = items,
-    context = arg ~= "" and { pr_base = against, root = root } or nil,
+    context = { pr_base = against, root = root },
     title = "changed lines vs " .. (arg ~= "" and arg or "HEAD") })
   vim.cmd("copen")
 end
@@ -217,11 +309,14 @@ map("n", "<leader>gh", function()
   gchanged(base)
 end, { desc = "PR hunks vs base — quickfix" })
 map("n", "<leader>gv", "<cmd>Gvdiff<cr>", { desc = "Gvdiff — this file vs base version" })
+-- <leader>go je Astrov "Git browse"; <leader>gl (Glink) radi to bolje, sa SHA
+map("n", "<leader>go", review_toggle, { desc = "Review: diff <-> real file (LSP)" })
+map("n", "<leader>gx", review_close, { desc = "Review: close the review tab" })
 
--- <CR> u PR listama (Greview / Gchanged sa bazom) otvara side-by-side diff,
--- kao stari fzf picker. Svaka druga lista i loclist rade standardni skok, a
--- :cnext/:cprev svuda ostaju čist skok kad diff ne treba. Novi fajl nema
--- baznu verziju pa se samo otvori.
+-- <CR> u PR listama (Greview / Gchanged) otvara diff u review tabu. Isti
+-- fajl kao u diffu: samo skok na taj hunk, diff ostaje. Drugi fajl: diff se
+-- prebaci na njega. Bez :cc — on bi fajl otvorio u bilo kom prozoru, pa i u
+-- baznoj strani. Loclist i ostale liste rade standardni skok.
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "qf",
   callback = function(ev)
@@ -231,14 +326,14 @@ vim.api.nvim_create_autocmd("FileType", {
         return vim.cmd(lnum .. "ll")
       end
       local ctx = vim.fn.getqflist({ context = 1 }).context
-      vim.cmd(lnum .. "cc")
-      if type(ctx) == "table" and ctx.pr_base then
-        local rel = vim.fn.expand("%:p"):sub(#ctx.root + 2)
-        if vim.system({ "git", "cat-file", "-e", ctx.pr_base .. ":" .. rel },
-              { cwd = ctx.root }):wait().code == 0 then
-          diff_vs_base(rel, vim.fn.line("."), ctx.pr_base, ctx.root)
-        end
+      if type(ctx) ~= "table" or not ctx.pr_base then
+        return vim.cmd(lnum .. "cc")
       end
+      local item = vim.fn.getqflist()[lnum]
+      if not item or item.bufnr == 0 then return end
+      vim.fn.setqflist({}, "a", { idx = lnum }) -- lista pamti gde si stao
+      local rel = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(item.bufnr), ":p"):sub(#ctx.root + 2)
+      diff_vs_base(rel, math.max(1, item.lnum), ctx.pr_base, ctx.root)
     end, { buffer = ev.buf, desc = "Open entry (PR list: diff vs base)" })
   end,
 })
